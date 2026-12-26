@@ -1,4 +1,4 @@
-package com.jp.SpringSecEx;
+package com.jp.SpringSecEx.model;
 
 public class Student {
   private int id;

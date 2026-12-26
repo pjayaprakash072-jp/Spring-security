@@ -1,0 +1,47 @@
+Custom User Authentication Flow
+================================
+Client → SecurityFilterChain → DaoAuthenticationProvider → MyUserDetailsService → UserRepo → Database → UserPrincipal → Authentication result
+
+
+SecurityConfig
+    |
+    |-- DaoAuthenticationProvider -> Connects Spring Security with UserDetailsService
+    |-- setPasswordEncoder()       -> Specifies password checking method
+    |-- @Bean                      -> Registers AuthenticationProvider in Spring
+    |
+    v
+MyUserDetailsService
+    |
+    |-- UserDetailsService         -> Loads user details using username
+    |-- loadUserByUsername()       -> Fetches user from database
+    |-- UsernameNotFoundException  -> Throws exception if user not found
+    |
+    v
+UserRepo
+    |
+    |-- JpaRepository              -> Provides database operations
+    |-- findByUsername()            -> Finds user using username
+    |
+    v
+Database
+    |
+    v
+UserPrincipal
+    |
+    |-- UserDetails                -> Provides user information to Spring Security
+    |-- getUsername()              -> Returns username
+    |-- getPassword()              -> Returns password
+    |-- getAuthorities()           -> Returns user roles/permissions
+    |
+    v
+Authentication Success / Failure
+
+
+Client
+  -> SecurityFilterChain
+  -> DaoAuthenticationProvider
+  -> MyUserDetailsService
+  -> UserRepo
+  -> Database
+  -> UserPrincipal
+  -> Authentication Result
