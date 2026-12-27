@@ -45,3 +45,771 @@ Client
   -> Database
   -> UserPrincipal
   -> Authentication Result
+
+
+JWT AUTHENTICATION USING SPRING SECURITY
+========================================
+
+1. WHAT IS JWT?
+---------------
+
+JWT stands for JSON Web Token.
+
+JWT is a compact token used to securely transfer information between a client and a server.
+
+In authentication:
+
+1. User sends username and password.
+2. Spring Security verifies the credentials.
+3. If credentials are valid, the server generates a JWT token.
+4. Server sends the token to the client.
+5. Client stores the token.
+6. For every protected request, client sends the token.
+7. Server validates the token and allows access.
+
+JWT allows us to implement STATELESS authentication.
+
+STATELESS means the server does not maintain a session for each authenticated user.
+
+
+2. JWT STRUCTURE
+----------------
+
+A JWT contains THREE parts:
+
+HEADER.PAYLOAD.SIGNATURE
+
+Example:
+
+xxxxx.yyyyy.zzzzz
+
+A. HEADER
+   Contains token type and signing algorithm.
+
+   Example:
+   {
+       "alg": "HS256",
+       "typ": "JWT"
+   }
+
+B. PAYLOAD
+   Contains information called CLAIMS.
+
+   Example:
+   {
+       "sub": "john",
+       "iat": 1735000000,
+       "exp": 1735003600
+   }
+
+   Important claims:
+
+   sub = Subject (usually username or user ID)
+   iat = Issued At (token creation time)
+   exp = Expiration Time (token expiry time)
+   iss = Issuer
+   aud = Audience
+
+   IMPORTANT:
+   Payload is encoded, NOT encrypted.
+   Anyone who has the token can decode and read its payload.
+   Never store passwords or sensitive information inside JWT.
+
+C. SIGNATURE
+   Used to verify whether the token was modified.
+
+   For HS256:
+
+   Signature = HMACSHA256(
+       Base64Url(Header) + "." + Base64Url(Payload),
+       SecretKey
+   )
+
+   If someone modifies the header or payload, signature
+   verification will fail.
+
+
+3. JWT AUTHENTICATION FLOW
+--------------------------
+
+CLIENT                  SERVER
+  |                        |
+  |  Username + Password   |
+  | ---------------------> |
+  |                        |
+  |                  AuthenticationManager
+  |                        |
+  |                  AuthenticationProvider
+  |                        |
+  |                  UserDetailsService
+  |                        |
+  |                  Verify Password
+  |                        |
+  |                  Generate JWT
+  |                        |
+  |  JWT Token             |
+  | <--------------------- |
+  |                        |
+  |  Protected Request     |
+  |  Authorization:        |
+  |  Bearer <token>        |
+  | ---------------------> |
+  |                        |
+  |                  Validate JWT
+  |                        |
+  |                  Extract Username
+  |                        |
+  |                  Set Authentication
+  |                        |
+  |                  Allow Request
+  |                        |
+  |  Response              |
+  | <--------------------- |
+
+
+4. IMPORTANT SPRING SECURITY COMPONENTS
+---------------------------------------
+
+A. UserDetailsService
+
+   Responsible for loading user details from the database.
+
+   Spring Security calls:
+
+   loadUserByUsername(username)
+
+   It returns UserDetails containing:
+   - Username
+   - Password
+   - Authorities
+   - Account status
+
+
+B. Authentication
+
+   Represents the authentication information.
+
+   Contains:
+   - Principal (user details)
+   - Credentials (password)
+   - Authorities (roles/permissions)
+   - Authentication status
+
+
+C. UsernamePasswordAuthenticationToken
+
+   Used to hold username and password before authentication.
+
+   Example:
+
+   new UsernamePasswordAuthenticationToken(
+       username,
+       password
+   );
+
+   This is an unauthenticated authentication request.
+
+
+D. AuthenticationManager
+
+   Main entry point for authentication.
+
+   It delegates the authentication request to a suitable
+   AuthenticationProvider.
+
+   Example:
+
+   authManager.authenticate(authenticationToken);
+
+
+E. AuthenticationProvider
+
+   Responsible for performing actual authentication.
+
+   DaoAuthenticationProvider:
+   - Uses UserDetailsService to retrieve user details.
+   - Uses PasswordEncoder to compare passwords.
+   - Returns authenticated information if credentials are valid.
+
+
+F. PasswordEncoder
+
+   Used to hash passwords and verify them.
+
+   BCryptPasswordEncoder(12):
+
+   12 represents the BCrypt strength/work factor.
+
+   Encoding:
+
+   encoder.encode(password);
+
+   Verification:
+
+   encoder.matches(rawPassword, encodedPassword);
+
+   IMPORTANT:
+   Never compare BCrypt passwords using == or equals().
+
+
+5. JWT TOKEN GENERATION
+-----------------------
+
+We use the JJWT library to generate JWT tokens.
+
+IMPORTANT CLASSES:
+
+Jwts.builder()
+   Creates a JWT builder.
+
+claims()
+   Starts configuring claims.
+
+add(claims)
+   Adds custom claims.
+
+subject(username)
+   Sets the subject of the token.
+
+issuedAt(date)
+   Sets token creation time.
+
+expiration(date)
+   Sets token expiration time.
+
+signWith(key)
+   Signs the token using a secret key.
+
+compact()
+   Generates the final JWT string.
+
+
+6. SECRET KEY GENERATION
+------------------------
+
+JWT requires a secret key for signing.
+
+For HS256, we can generate a 256-bit secret key.
+
+Example:
+
+KeyGenerator keyGen =
+    KeyGenerator.getInstance("HmacSHA256");
+
+SecretKey secretKey = keyGen.generateKey();
+
+Convert it into Base64:
+
+String encodedKey =
+    Base64.getEncoder().encodeToString(
+        secretKey.getEncoded()
+    );
+
+WHY BASE64?
+
+It converts binary key data into a text representation
+that can be stored in configuration.
+
+IMPORTANT:
+
+Do not generate a new secret key every time the application
+starts.
+
+Otherwise, previously generated tokens become invalid.
+
+Generate the key once and store it securely in an environment
+variable or secret manager.
+
+
+7. JWT TOKEN GENERATION CODE
+----------------------------
+
+public String generateToken(String username) {
+
+    Map<String, Object> claims = new HashMap<>();
+
+    return Jwts.builder()
+        .claims()
+        .add(claims)
+        .subject(username)
+        .issuedAt(new Date(System.currentTimeMillis()))
+        .expiration(new Date(
+            System.currentTimeMillis() + 30 * 60 * 1000L
+        ))
+        .and()
+        .signWith(getKey())
+        .compact();
+}
+
+EXPLANATION:
+
+System.currentTimeMillis()
+
+   Returns the current time in milliseconds.
+
+30 * 60 * 1000L
+
+   30 minutes converted into milliseconds.
+
+getKey()
+
+   Returns the secret signing key.
+
+compact()
+
+   Produces the final JWT token.
+
+
+8. EXTRACTING THE SIGNING KEY
+-----------------------------
+
+private Key getKey() {
+
+    byte[] keyBytes =
+        Decoders.BASE64.decode(secretKey);
+
+    return Keys.hmacShaKeyFor(keyBytes);
+}
+
+EXPLANATION:
+
+Decoders.BASE64.decode(secretKey)
+
+   Converts the Base64 string back into binary bytes.
+
+Keys.hmacShaKeyFor(keyBytes)
+
+   Creates a cryptographic key suitable for HMAC signing.
+
+The same secret key must be used for both signing
+and validating tokens.
+
+
+9. LOGIN / VERIFICATION FLOW
+----------------------------
+
+public String verify(Users user) {
+
+    Authentication authentication =
+        authManager.authenticate(
+            new UsernamePasswordAuthenticationToken(
+                user.getUsername(),
+                user.getPassword()
+            )
+        );
+
+    if (authentication.isAuthenticated()) {
+
+        return jwtService.generateToken(
+            user.getUsername()
+        );
+    }
+
+    return "fail";
+}
+
+EXPLANATION:
+
+1. Receive username and password.
+2. Create UsernamePasswordAuthenticationToken.
+3. Pass it to AuthenticationManager.
+4. AuthenticationManager delegates to AuthenticationProvider.
+5. Provider loads the user using UserDetailsService.
+6. PasswordEncoder verifies the password.
+7. If valid, authentication succeeds.
+8. Generate and return JWT.
+
+NOTE:
+
+Incorrect credentials normally throw an
+AuthenticationException.
+
+Therefore, handle authentication exceptions properly
+in your login controller.
+
+
+10. SECURITY FILTER CHAIN
+-------------------------
+
+SecurityFilterChain controls how incoming HTTP requests
+are secured.
+
+Example:
+
+@Bean
+public SecurityFilterChain securityFilterChain(
+    HttpSecurity http
+) throws Exception {
+
+    http
+        .csrf(customizer -> customizer.disable())
+
+        .authorizeHttpRequests(request -> request
+            .requestMatchers("/register", "/login")
+            .permitAll()
+
+            .anyRequest()
+            .authenticated()
+        )
+
+        .httpBasic(Customizer.withDefaults())
+
+        .sessionManagement(session ->
+            session.sessionCreationPolicy(
+                SessionCreationPolicy.STATELESS
+            )
+        );
+
+    return http.build();
+}
+
+IMPORTANT METHODS:
+
+csrf().disable()
+   Disables CSRF protection.
+   Appropriate for certain stateless APIs, but consider
+   your authentication and cookie strategy before disabling it.
+
+requestMatchers()
+   Specifies which endpoints are being configured.
+
+permitAll()
+   Allows access without authentication.
+
+authenticated()
+   Requires authentication.
+
+httpBasic()
+   Enables HTTP Basic authentication.
+
+STATELESS
+   Spring Security does not create or use an HTTP session
+   to persist authentication between requests.
+
+IMPORTANT:
+   httpBasic() is NOT JWT authentication.
+   It is a separate authentication mechanism.
+
+   To authenticate JWT requests, we need a JWT filter.
+
+
+11. AUTHENTICATION PROVIDER CONFIGURATION
+-----------------------------------------
+
+@Bean
+public AuthenticationProvider authenticationProvider() {
+
+    DaoAuthenticationProvider provider =
+        new DaoAuthenticationProvider(userDetailsService);
+
+    provider.setPasswordEncoder(
+        new BCryptPasswordEncoder(12)
+    );
+
+    return provider;
+}
+
+EXPLANATION:
+
+DaoAuthenticationProvider:
+
+   Retrieves user details from the database through
+   UserDetailsService.
+
+setPasswordEncoder():
+
+   Configures BCrypt for password verification.
+
+The provider checks whether the submitted password
+matches the stored BCrypt hash.
+
+
+12. AUTHENTICATION MANAGER CONFIGURATION
+----------------------------------------
+
+@Bean
+public AuthenticationManager authenticationManager(
+    AuthenticationConfiguration config
+) {
+
+    return config.getAuthenticationManager();
+}
+
+AuthenticationManager is obtained from Spring Security's
+authentication configuration.
+
+We inject it into UserService to authenticate login requests.
+
+
+13. IMPORTANT: JWT FILTER
+-------------------------
+
+Generating a JWT is only HALF of JWT authentication.
+
+We must also validate the JWT for every protected request.
+
+For this, we create a custom filter.
+
+Usually, we extend:
+
+OncePerRequestFilter
+
+Its doFilterInternal() method executes for each request.
+
+JWT FILTER RESPONSIBILITIES:
+
+1. Read Authorization header.
+2. Check whether it starts with "Bearer ".
+3. Extract the JWT.
+4. Extract username from the token.
+5. Check whether the user is already authenticated.
+6. Load user details.
+7. Validate token and expiration.
+8. Create an authenticated Authentication object.
+9. Store it in SecurityContextHolder.
+10. Continue the filter chain.
+
+Add the JWT filter before:
+
+UsernamePasswordAuthenticationFilter.class
+
+Example:
+
+http.addFilterBefore(
+    jwtFilter,
+    UsernamePasswordAuthenticationFilter.class
+);
+
+This ensures that JWT authentication happens before
+the standard username/password authentication filter.
+
+
+14. JWT VALIDATION
+------------------
+
+A token must be checked for:
+
+1. Valid signature.
+2. Expiration time.
+3. Correct subject.
+4. Correct issuer/audience if configured.
+5. Expected token type and other required claims.
+
+A valid signature alone does not mean the user should
+automatically be authorized.
+
+Authentication and authorization are different:
+
+AUTHENTICATION:
+   Who are you?
+
+AUTHORIZATION:
+   What are you allowed to access?
+
+
+15. SECURITYCONTEXT HOLDER
+--------------------------
+
+SecurityContextHolder stores the current request's
+authentication information.
+
+Example:
+
+SecurityContextHolder.getContext()
+    .setAuthentication(authentication);
+
+After successful JWT validation, Spring Security can
+identify the authenticated user through this context.
+
+In a stateless application, the authentication is
+reconstructed from the JWT on each request.
+
+
+16. COMPLETE JWT REQUEST FLOW
+-----------------------------
+
+REGISTER:
+
+Client
+  |
+  | Username + Password
+  v
+Controller
+  |
+  v
+UserService
+  |
+  v
+BCryptPasswordEncoder
+  |
+  v
+Database
+  |
+  v
+User Registered
+
+
+LOGIN:
+
+Client
+  |
+  | Username + Password
+  v
+Controller
+  |
+  v
+UserService
+  |
+  v
+AuthenticationManager
+  |
+  v
+DaoAuthenticationProvider
+  |
+  v
+UserDetailsService
+  |
+  v
+Database
+  |
+  v
+Password Verification
+  |
+  v
+JWTService
+  |
+  v
+JWT Token Generated
+  |
+  v
+Client Receives Token
+
+
+PROTECTED REQUEST:
+
+Client
+  |
+  | Authorization: Bearer <JWT>
+  v
+JWT Filter
+  |
+  v
+Extract Token
+  |
+  v
+Validate Signature and Expiration
+  |
+  v
+Extract Username
+  |
+  v
+Load User Details
+  |
+  v
+Set SecurityContext
+  |
+  v
+Controller
+  |
+  v
+Response
+
+
+17. IMPORTANT JWT SECURITY PRACTICES
+------------------------------------
+
+1. Never store plain-text passwords.
+2. Always use BCrypt or another suitable password hashing algorithm.
+3. Never expose your JWT secret key.
+4. Do not generate a new secret key on every application startup.
+5. Set appropriate token expiration.
+6. Validate the token signature and expiration.
+7. Use HTTPS in production.
+8. Never store sensitive information in JWT payload.
+9. Handle expired and malformed tokens.
+10. Consider refresh tokens for long-lived authentication.
+11. Use proper role-based authorization.
+12. Consider token revocation or rotation when required.
+
+
+18. IMPORTANT DIFFERENCES
+-------------------------
+
+JWT vs SESSION:
+
+SESSION:
+   Server stores authentication state.
+   Client generally sends a session ID.
+   Server looks up the session.
+
+JWT:
+   Client sends a signed token.
+   Server validates the token.
+   No server-side session is required for normal JWT authentication.
+
+AUTHENTICATION vs AUTHORIZATION:
+
+Authentication:
+   Verifies user identity.
+
+Authorization:
+   Checks user permissions.
+
+ENCODING vs ENCRYPTION:
+
+Encoding:
+   Changes data representation.
+   Does not provide confidentiality.
+
+Encryption:
+   Protects data using cryptographic keys.
+
+SIGNING vs ENCRYPTION:
+
+Signing:
+   Provides integrity and authenticity.
+
+Encryption:
+   Provides confidentiality.
+
+
+19. IMPORTANT CORRECTION IN MY CURRENT CODE
+-------------------------------------------
+
+My current JWTService generates the secret key inside
+the constructor.
+
+This means every application restart creates a new key.
+
+Problem:
+
+Old JWT tokens will no longer validate after restarting
+the application.
+
+Solution:
+
+Generate the key once and store it in application
+configuration or environment variables.
+
+Also, my current expiration calculation:
+
+60 * 60 * 30
+
+is 1800 milliseconds when used with milliseconds.
+
+For 30 minutes, use:
+
+30 * 60 * 1000L
+
+Finally, my current SecurityConfig uses:
+
+.httpBasic(Customizer.withDefaults())
+
+This enables HTTP Basic, not JWT authentication.
+
+I need to create and register a JWT filter to complete
+the JWT authentication implementation.
+
+
+END OF NOTES
+============

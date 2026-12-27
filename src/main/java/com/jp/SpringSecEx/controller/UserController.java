@@ -22,4 +22,9 @@ public Users registerUser(@RequestBody Users user){
   return service.registerUser(user);
 }
 
+@PostMapping("/login")
+public String loginUser( @RequestBody Users user){
+  return service.verify(user); 
+}
+
 }
